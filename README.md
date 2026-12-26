@@ -2,9 +2,9 @@
 
 A real-time multiplayer music game for 2 to 8 players. Hear a song, guess where it belongs on your timeline, and challenge your friends when you think they got it wrong.
 
-**[Watch the 38-second demo](docs/hitster-demo.mp4)** · **[Play it live](https://hitster-one-flame.vercel.app)** (requires Spotify Premium)
+**[Watch the 38-second demo](https://hitster-one-flame.vercel.app/hitster-demo.mp4)** · **[Play it live](https://hitster-one-flame.vercel.app)** (requires Spotify Premium)
 
-[![Two players' screens side by side, showing the year of a song being revealed](docs/demo-preview.png)](docs/hitster-demo.mp4)
+[![Two players' screens side by side, showing the year of a song being revealed](docs/demo-preview.png)](https://hitster-one-flame.vercel.app/hitster-demo.mp4)
 
 The demo uses a sample playlist and has no sound.
 
