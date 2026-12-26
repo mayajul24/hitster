@@ -6,13 +6,12 @@ import { initiateLogin } from '../lib/spotify.js';
 
 export default function Home() {
   const { isLoggedIn, user, authError, logout } = useSpotify();
-  const { createRoom, joinRoom, roomCode, error } = useGame();
+  const { createRoom, joinRoom, roomCode, error, connecting: loading, serverWaking } = useGame();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState(null); // 'create' | 'join'
   const [joinCode, setJoinCode] = useState('');
   const [playerName, setPlayerName] = useState('');
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (user?.display_name && !playerName) setPlayerName(user.display_name);
@@ -29,7 +28,6 @@ export default function Home() {
       return;
     }
     if (!user) return;
-    setLoading(true);
     const name = playerName.trim() || user?.display_name || 'Player';
     if (action === 'create') {
       createRoom(name, user.id);
@@ -171,6 +169,12 @@ export default function Home() {
                 onChange={(e) => setPlayerName(e.target.value)}
                 maxLength={20}
               />
+
+              {serverWaking && (
+                <p role="status" className="text-white/70 text-sm text-center">
+                  Waking up the server, this can take a minute…
+                </p>
+              )}
 
               {mode === null && (
                 <div className="space-y-3">
