@@ -1,5 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { socket } from '../lib/socket.js';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { socket, wakeServer } from '../lib/socket.js';
+
+const SLOW_AFTER_MS = 3_000;
+const GIVE_UP_AFTER_MS = 90_000;
 
 const Ctx = createContext(null);
 
@@ -10,17 +13,40 @@ export function GameProvider({ children }) {
   const [revealData, setRevealData] = useState(null);
   const [gameOver, setGameOver] = useState(null);
   const [error, setError] = useState(null);
+  const [connecting, setConnecting] = useState(false); // waiting to enter a room
+  const [serverWaking, setServerWaking] = useState(false);
+  const pendingEntry = useRef(null); // create/join request to send once connected
+  const entryTimers = useRef([]);
+
+  const finishEntry = useCallback(() => {
+    entryTimers.current.forEach(clearTimeout);
+    entryTimers.current = [];
+    pendingEntry.current = null;
+    setConnecting(false);
+    setServerWaking(false);
+  }, []);
 
   useEffect(() => {
-    socket.on('connect', () => setMySocketId(socket.id));
+    wakeServer();
+
+    socket.on('connect', () => {
+      setMySocketId(socket.id);
+      if (pendingEntry.current) {
+        const { event, payload } = pendingEntry.current;
+        pendingEntry.current = null;
+        socket.emit(event, payload);
+      }
+    });
     socket.on('disconnect', () => setMySocketId(null));
 
     socket.on('room_created', ({ roomCode: code, state }) => {
+      finishEntry();
       setRoomCode(code);
       setGameState(state);
     });
 
     socket.on('room_joined', ({ state }) => {
+      finishEntry();
       setRoomCode(state.code);
       setGameState(state);
     });
@@ -48,26 +74,44 @@ export function GameProvider({ children }) {
     });
 
     socket.on('error', ({ message }) => {
+      finishEntry();
       setError(message);
       setTimeout(() => setError(null), 3000);
     });
 
-    return () => socket.removeAllListeners();
+    return () => {
+      socket.removeAllListeners();
+      entryTimers.current.forEach(clearTimeout);
+    };
   }, []);
 
-  const connect = useCallback(() => {
-    if (!socket.connected) socket.connect();
-  }, []);
+  const enterRoom = useCallback((event, payload) => {
+    finishEntry();
+    setError(null);
+    setConnecting(true);
+    entryTimers.current = [
+      setTimeout(() => setServerWaking(true), SLOW_AFTER_MS),
+      setTimeout(() => {
+        finishEntry();
+        socket.disconnect();
+        setError("Couldn't reach the game server. Please try again.");
+      }, GIVE_UP_AFTER_MS),
+    ];
+    if (socket.connected) {
+      socket.emit(event, payload);
+    } else {
+      pendingEntry.current = { event, payload };
+      socket.connect();
+    }
+  }, [finishEntry]);
 
   const createRoom = useCallback((playerName, spotifyId) => {
-    connect();
-    socket.emit('create_room', { playerName, spotifyId });
-  }, [connect]);
+    enterRoom('create_room', { playerName, spotifyId });
+  }, [enterRoom]);
 
   const joinRoom = useCallback((code, playerName, spotifyId) => {
-    connect();
-    socket.emit('join_room', { roomCode: code, playerName, spotifyId });
-  }, [connect]);
+    enterRoom('join_room', { roomCode: code, playerName, spotifyId });
+  }, [enterRoom]);
 
   const setPlaylist = useCallback((tracks, playlistName) => {
     socket.emit('set_playlist', { roomCode, tracks, playlistName });
@@ -118,6 +162,8 @@ export function GameProvider({ children }) {
         revealData,
         gameOver,
         error,
+        connecting,
+        serverWaking,
         createRoom,
         joinRoom,
         setPlaylist,
